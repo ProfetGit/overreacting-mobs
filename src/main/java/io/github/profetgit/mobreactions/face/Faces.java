@@ -21,6 +21,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 //?}
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+//? if <26.4
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -228,7 +229,11 @@ public final class Faces {
                 for (int[] e : spec.extra()[f]) erase(img, src, spec, e, s, holes);
                 for (int[] k : spec.ink()[f]) fill(img, spec, k[0], k[1], s, ink);
                 Identifier id = Identifier.fromNamespaceAndPath(MobReactions.MOD_ID, "face/" + base.getNamespace() + "/" + stem + "_" + NAMES[f]);
+                //? if <26.4 {
                 mc.getTextureManager().register(id, new DynamicTexture(() -> "Mob Reactions " + id, img));
+                //?} else {
+                /*try (img) { mc.getTextureManager().registerProvider(id, new net.minecraft.client.renderer.texture.ExternalTextureProvider(net.minecraft.client.renderer.texture.TextureResources.from2dImage(() -> "Mob Reactions " + id, img))); }
+                *///?}
                 out[f] = id;
             }
         } catch (Exception e) {
