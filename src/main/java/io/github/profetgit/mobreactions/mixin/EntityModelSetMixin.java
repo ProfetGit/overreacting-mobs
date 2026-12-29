@@ -1,21 +1,23 @@
 package io.github.profetgit.mobreactions.mixin;
 
 //? if <1.21.2 {
-/*import io.github.profetgit.mobreactions.react.Roots;
+/*import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import io.github.profetgit.mobreactions.react.Roots;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// See ModelRootMixin.
+// See ModelRootMixin. Around the whole method: Entity Model Features returns its own root from an injector of its own,
+// which skips any injector after it.
 @Mixin(EntityModelSet.class)
 public abstract class EntityModelSetMixin {
-    @Inject(method = "bakeLayer", at = @At("RETURN"))
-    private void mobreactions$baked(ModelLayerLocation layer, CallbackInfoReturnable<ModelPart> cir) {
-        Roots.lastBaked = cir.getReturnValue();
+    @WrapMethod(method = "bakeLayer")
+    private ModelPart mobreactions$baked(ModelLayerLocation layer, Operation<ModelPart> bake) {
+        ModelPart root = bake.call(layer);
+        Roots.lastBaked = root;
+        return root;
     }
 }
 *///?}

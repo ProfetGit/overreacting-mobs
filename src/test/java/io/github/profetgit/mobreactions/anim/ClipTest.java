@@ -7,76 +7,75 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/**
- * The Java evaluator must match Blockbench's own interpolation (dev/anim/hits/reference and dev/anim/villager/reference,
- * written by ZH.exportClips and VH.exportClips), for every clip of every rig.
- */
+/** The mod's clip player must read every clip exactly as the clip lab does (dev/anim/clips/reference, written by its bake). */
 class ClipTest {
     static final Path ROOT = Path.of(System.getProperty("mr.root", "."));
-    /** Rig id (clip folder) to its preview folder under dev/anim. */
-    static final Map<String, String> RIGS = Map.of("humanoid", "hits", "villager", "villager", "quadruped", "quadruped", "spider", "spider", "creeper", "creeper", "enderman", "enderman", "pet", "pet", "golem", "golem");
+    static final Path CLIPS = ROOT.resolve("src/main/resources/assets/mobreactions/reactions"), REFERENCE = ROOT.resolve("dev/anim/clips/reference");
+    static final String[] RIGS = {"humanoid", "villager", "quadruped", "spider", "creeper", "enderman", "pet", "golem"};
 
-    static Stream<String> clips() throws Exception {
-        return RIGS.entrySet().stream().flatMap(r -> {
-            try {
-                return Files.list(ROOT.resolve("dev/anim/" + r.getValue() + "/reference")).map(p -> r.getKey() + "/" + p.getFileName().toString().replace(".json", ""));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
-            }
-        }).sorted();
+    static JsonObject reference(String rig) {
+        try (Reader r = Files.newBufferedReader(REFERENCE.resolve(rig + ".json"))) {
+            return JsonParser.parseReader(r).getAsJsonObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    static Stream<String> clips() {
+        return Stream.of(RIGS).flatMap(rig -> reference(rig).keySet().stream().map(n -> rig + "/" + n)).sorted();
     }
 
     @Test
-    void everyRigHasReferences() throws Exception {
-        for (String rig : RIGS.keySet()) {
-            try (Stream<Path> refs = Files.list(ROOT.resolve("dev/anim/" + RIGS.get(rig) + "/reference"));
-                 Stream<Path> clips = Files.list(ROOT.resolve("src/main/resources/assets/mobreactions/reactions/" + rig))) {
-                assertEquals(clips.count(), refs.count(), rig + ": every exported clip has a Blockbench reference");
+    void everyClipHasAReference() throws Exception {
+        for (String rig : RIGS) {
+            try (Stream<Path> files = Files.list(CLIPS.resolve(rig))) {
+                Set<String> names = files.map(p -> p.getFileName().toString().replace(".json", "")).collect(Collectors.toSet());
+                assertEquals(names, reference(rig).keySet(), rig);
             }
         }
     }
 
     @ParameterizedTest
     @MethodSource("clips")
-    void matchesBlockbench(String id) throws Exception {
+    void readsLikeTheLab(String id) throws Exception {
         String rig = id.substring(0, id.indexOf('/')), name = id.substring(id.indexOf('/') + 1);
         Clip clip;
-        try (Reader r = Files.newBufferedReader(ROOT.resolve("src/main/resources/assets/mobreactions/reactions/" + rig + "/" + name + ".json"))) {
+        try (Reader r = Files.newBufferedReader(CLIPS.resolve(id + ".json"))) {
             clip = Clip.parse(r);
         }
-        JsonArray samples = JsonParser.parseString(Files.readString(ROOT.resolve("dev/anim/" + RIGS.get(rig) + "/reference/" + name + ".json")))
-            .getAsJsonObject().getAsJsonArray("samples");
+        assertEquals(name, clip.name);
+        JsonArray samples = reference(rig).getAsJsonArray(name);
         assertFalse(samples.isEmpty());
         float[] out = new float[3];
-        int checked = 0;
         for (JsonElement el : samples) {
             JsonObject s = el.getAsJsonObject();
             float t = s.get("t").getAsFloat();
             for (Map.Entry<String, JsonElement> e : s.entrySet()) {
-                if (e.getKey().equals("t")) continue;
-                String[] bc = e.getKey().split("\\.");
-                Clip.Channel ch = switch (bc[1]) {
-                    case "rot" -> Clip.Channel.ROT;
-                    case "pos" -> Clip.Channel.POS;
-                    default -> Clip.Channel.SCALE;
-                };
-                clip.sample(bc[0], ch, t, out);
-                JsonArray want = e.getValue().getAsJsonArray();
-                for (int a = 0; a < 3; a++) {
-                    assertEquals(want.get(a).getAsFloat(), out[a], 2e-3f, id + " " + e.getKey() + "[" + a + "] at t=" + t);
-                    checked++;
+                String key = e.getKey(), at = id + " " + key + " at tick " + t;
+                if (key.equals("t")) continue;
+                if (key.equals("walk")) {
+                    assertEquals(e.getValue().getAsFloat(), clip.walk(t), 2e-3f, at);
+                } else if (key.startsWith("event.")) {
+                    assertEquals(e.getValue().getAsFloat(), clip.step(key.substring(6), t), at);
+                } else {
+                    int dot = key.indexOf('.');
+                    clip.sample(key.substring(0, dot), Clip.Channel.valueOf(key.substring(dot + 1).toUpperCase(java.util.Locale.ROOT)), t, out);
+                    for (int a = 0; a < 3; a++) assertEquals(e.getValue().getAsJsonArray().get(a).getAsFloat(), out[a], 5e-3f, at + "[" + a + "]");
                 }
             }
         }
-        System.out.println(id + ": " + checked + " values match Blockbench");
     }
 }

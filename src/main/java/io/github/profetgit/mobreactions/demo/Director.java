@@ -207,6 +207,11 @@ public final class Director {
 
     static void setup(Minecraft mc) {
         ModTestHook.audit();
+        // Forge before 1.21.2 starts its event bus after quick play has begun the world and misses the first data load:
+        // every loot roll then throws, so a killed mob never dies. A player's world opens from the menu, after the bus.
+        //? if <1.21.2 {
+        /*if (MobReactions.loader().equals("forge")) cmd(mc, "reload");
+        *///?}
         cmd(mc, ModTestHook.commands().toArray(String[]::new));
         String p = mc.player.getGameProfile().name();
         // drowned only go after targets on land at night; night vision on the player lights the camera's view too
@@ -642,7 +647,7 @@ public final class Director {
     static void cmd(Minecraft mc, String... commands) {
         MinecraftServer server = mc.getSingleplayerServer();
         server.execute(() -> {
-            for (String c : commands) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c);
+            for (String c : commands) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), DemoCompat.command(c));
         });
     }
 

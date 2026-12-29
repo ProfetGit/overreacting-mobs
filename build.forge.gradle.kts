@@ -83,3 +83,7 @@ tasks.test {
     useJUnitPlatform()
     systemProperty("mr.root", rootProject.projectDir.absolutePath)
 }
+
+// dev/renames.json: the names that differ from 26.3
+extra["mcVersion"] = mc
+apply(from = rootProject.file("../../tools/Backport/renames.gradle.kts"))

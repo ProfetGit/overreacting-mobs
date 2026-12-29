@@ -6,6 +6,7 @@
   "description": "${description}",
   "authors": ["${author}"],
   "contact": { "homepage": "${homepage}" },
+  "icon": "assets/mobreactions/icon.png",
   "license": "LicenseRef-All-Rights-Reserved",
   "environment": "client",
   "entrypoints": {

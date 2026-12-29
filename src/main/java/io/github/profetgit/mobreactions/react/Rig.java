@@ -18,7 +18,7 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 
 /**
- * A body type with its own clip set (reactions/&lt;id&gt;/, keyed in dev/anim/hits.js). Every adult of a supported rig
+ * A body type with its own clip set (reactions/&lt;id&gt;/, authored in dev/anim/clips). Every adult of a supported rig
  * plays the same clips; variety comes from mirroring, the swing side and the attack's charge.
  */
 public enum Rig {

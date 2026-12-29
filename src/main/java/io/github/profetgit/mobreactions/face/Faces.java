@@ -21,7 +21,9 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 //?}
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+//? if <26.4 {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -228,7 +230,7 @@ public final class Faces {
                 for (int[] e : spec.extra()[f]) erase(img, src, spec, e, s, holes);
                 for (int[] k : spec.ink()[f]) fill(img, spec, k[0], k[1], s, ink);
                 Identifier id = Identifier.fromNamespaceAndPath(MobReactions.MOD_ID, "face/" + base.getNamespace() + "/" + stem + "_" + NAMES[f]);
-                mc.getTextureManager().register(id, new DynamicTexture(() -> "Mob Reactions " + id, img));
+                register(mc, id, img);
                 out[f] = id;
             }
         } catch (Exception e) {
@@ -236,6 +238,24 @@ public final class Faces {
         }
         return out;
     }
+
+    //? if >=26.4 {
+    /*private static final Map<Identifier, net.minecraft.client.renderer.texture.TextureResources> MADE = new HashMap<>();
+
+    /^* The texture manager only borrows these: the one a resource reload replaces is closed here. ^/
+    private static void register(Minecraft mc, Identifier id, NativeImage img) {
+        try (img) {
+            var made = net.minecraft.client.renderer.texture.TextureResources.from2dImage(() -> "Mob Reactions " + id, img);
+            mc.getTextureManager().registerProvider(id, new net.minecraft.client.renderer.texture.ExternalTextureProvider(made));
+            var old = MADE.put(id, made);
+            if (old != null) old.close();
+        }
+    }
+    *///?} else {
+    private static void register(Minecraft mc, Identifier id, NativeImage img) {
+        mc.getTextureManager().register(id, new DynamicTexture(() -> "Mob Reactions " + id, img));
+    }
+    //?}
 
     /**
      * The expression's colour. A spec can name a texel (a piglin's dark mouth, a zombie villager's brow). Otherwise dark

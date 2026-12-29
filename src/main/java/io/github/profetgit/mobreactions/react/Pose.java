@@ -3,6 +3,7 @@ package io.github.profetgit.mobreactions.react;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.profetgit.mobreactions.anim.Clip;
 import io.github.profetgit.mobreactions.anim.Clip.Channel;
+import io.github.profetgit.mobreactions.compat.Emf;
 import io.github.profetgit.mobreactions.mixin.ModelPartAccessor;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,11 @@ public final class Pose {
     /** Spider legs' scale; x shortens a leg along its length (a single bar without a knee "curls" by folding in and shortening). */
     final float[][] legScale8 = new float[8][3];
     private static final String[] LEGS8 = {"leg_r1", "leg_r2", "leg_r3", "leg_r4", "leg_l1", "leg_l2", "leg_l3", "leg_l4"};
+    /** Every other rig's legs, right then left: how long the leg is drawn (1 = vanilla). Planted feet stay on the ground
+     * while the body sinks and leans over them; the legs give. */
+    private static final String[] LEGS = {"leg_r", "leg_l", "leg_fr", "leg_fl", "leg_hr", "leg_hl"};
+    private static final int R = 0, L = 1, FR = 2, FL = 3, HR = 4, HL = 5;
+    final float[] legLength = {1, 1, 1, 1, 1, 1};
     /** The rig the clip was keyed on (set by Hits.extract). */
     Rig rig = Rig.HUMANOID;
     private final float[] tmp = new float[3];
@@ -126,12 +132,13 @@ public final class Pose {
             clip.sample(LEGS8[mirrored ? (i + 4) % 8 : i], Channel.ROT, t, legs8[i]);
             clip.sample(LEGS8[mirrored ? (i + 4) % 8 : i], Channel.SCALE, t, legScale8[i]);
         }
-        clip.sample("cross", Channel.POS, t, tmp);
-        cross = clip.has("cross", Channel.POS) ? tmp[0] : 0;
-        clip.sample("walk", Channel.SCALE, t, tmp);
-        walk = clip.has("walk", Channel.SCALE) ? Math.max(0, tmp[0]) : 1;
-        clip.sample("face", Channel.POS, t, tmp);
-        face = clip.has("face", Channel.POS) ? Math.round(tmp[0]) : 0;
+        for (int i = 0; i < LEGS.length; i++) {
+            clip.sample(LEGS[mirrored ? i ^ 1 : i], Channel.SCALE, t, tmp);
+            legLength[i] = tmp[1];
+        }
+        cross = clip.step("cross", t);
+        walk = clip.walk(t);
+        face = Math.round(clip.step("face", t));
         if (mirrored) {
             for (float[] r : new float[][] {rootRot, pelvisRot, torsoRot, headRot, armR, armL, legR, legL, armsRot, tipR, tipL, legFR, legFL, legHR, legHL, abdomen, tail}) {
                 r[1] = -r[1];
@@ -163,6 +170,7 @@ public final class Pose {
                 legScale8[i][k] += (other.legScale8[i][k] - legScale8[i][k]) * w;
             }
         }
+        for (int i = 0; i < legLength.length; i++) legLength[i] += (other.legLength[i] - legLength[i]) * w;
         walk += (other.walk - walk) * w;
         if (w > 0.5F) {
             face = other.face;
@@ -252,7 +260,7 @@ public final class Pose {
     // The quadruped model hooks: the reaction pose now, or after Entity Model Features' animation of the model.
     public static void fromModelHook(Model<?> model, net.minecraft.client.renderer.entity.state.LivingEntityRenderState state) {
         Pose p = ((PoseHolder) state).mobreactions$pose();
-        if (io.github.profetgit.mobreactions.compat.Emf.defer(model, p)) return;
+        if (Emf.defer(model, p)) return;
         if (p != null) p.apply(model);
     }
 
@@ -269,7 +277,7 @@ public final class Pose {
     // The model hooks: the reaction pose now, or after Entity Model Features' animation of the model.
     public static void fromModelHook(Model model) {
         Pose p = current;
-        if (io.github.profetgit.mobreactions.compat.Emf.defer(model, p)) return;
+        if (Emf.defer(model, p)) return;
         if (p != null) p.apply(model);
     }
 
@@ -307,68 +315,111 @@ public final class Pose {
 
     /** Quadrupeds: head and legs on top of vanilla's pose (its walk scaled by the walk track); the body moves with the root. */
     void applyQuadruped(Model<?> m) {
-        Map<String, ModelPart> kids = ((ModelPartAccessor) (Object) m.root()).mobreactions$children();
-        ModelPart head = kids.get("head");
-        ModelPart[] legs = {kids.get("right_hind_leg"), kids.get("left_hind_leg"), kids.get("right_front_leg"), kids.get("left_front_leg")};
-        float[][] keys = {legHR, legHL, legFR, legFL};
         applied++;
-        if (head != null) {
-            if (calm > 0) {
-                float keep = 1 - calm;
-                head.xRot *= keep;
-                head.yRot *= keep;
-                head.zRot *= keep;
-            }
-            add(head, headRot);
-            head.x -= headPos[0];
-            head.y -= headPos[1];
-            head.z += headPos[2];
-        }
-        if (emf) {
-            applyQuadrupedPack(m, kids, legs, keys);
-            return;
-        }
-        for (int i = 0; i < 4; i++) {
-            if (legs[i] == null) continue;
-            legs[i].xRot *= walk;
-            add(legs[i], keys[i]);
-        }
+        boolean calmed = calmPack(m.root());
+        turnHead(m.root(), ((ModelPartAccessor) (Object) m.root()).mobreactions$children().get("head"));
+        turnLegs(m.root(), calmed);
     }
 
     /**
-     * Quadrupeds under a model pack (see Neutral): body and legs eased from the pack's pose (its own jump, fall and hurt
-     * poses included) to its calm standing pose by the walk track, then the keyed leg turns about each leg's real hip
-     * (the top of its boxes; Fresh Animations pivots a cow's legs at the hoof).
+     * Under a model pack: body and legs eased from the pack's pose (its own jump, fall and hurt poses included) to its calm
+     * standing pose by the walk track (see Neutral). False without a pack, or when this mob was never seen standing calm.
      */
-    private void applyQuadrupedPack(Model<?> m, Map<String, ModelPart> kids, ModelPart[] legs, float[][] keys) {
-        float[][] calmPose = Neutral.of(m.root());
-        float k = 1 - Math.min(1, walk);
-        if (calmPose != null && k > 0) {
-            for (int i = 0; i < Neutral.PARTS.length; i++) {
-                ModelPart p = kids.get(Neutral.PARTS[i]);
-                if (p == null) continue;
-                float[] n = calmPose[i];
-                p.x += (n[0] - p.x) * k;
-                p.y += (n[1] - p.y) * k;
-                p.z += (n[2] - p.z) * k;
-                p.xRot += (n[3] - p.xRot) * k;
-                p.yRot += (n[4] - p.yRot) * k;
-                p.zRot += (n[5] - p.zRot) * k;
+    private boolean calmPack(ModelPart root) {
+        return emf && Neutral.ease(root, 1 - Math.min(1, walk));
+    }
+
+    /**
+     * The head's keys on top of where vanilla (or the pack) looks. Fresh Animations empties vanilla's head and draws its
+     * own, head2, under the body. True when it did: that head goes along with the body by itself.
+     */
+    private boolean turnHead(ModelPart root, ModelPart head) {
+        ModelPart own = emf ? Emf.drawn(root, head, "head2") : null;
+        if (own != null) {
+            turn(root, own, headRot, headPos, calm);
+            return true;
+        }
+        if (head == null) return false;
+        if (calm > 0) {
+            float keep = 1 - calm;
+            head.xRot *= keep;
+            head.yRot *= keep;
+            head.zRot *= keep;
+        }
+        add(head, headRot);
+        head.x -= headPos[0];
+        head.y -= headPos[1];
+        head.z += headPos[2];
+        return false;
+    }
+
+    private static final float[] ZERO = new float[3];
+    private final Matrix3f above = new Matrix3f();
+
+    /**
+     * Turns and moves a pack's own part as the keys mean it, in the model's frame: the part hangs off parents that are
+     * turned themselves (Fresh Animations lays a wolf's body part down 90° and turns its head back up). {@code level}
+     * takes away the part's own turn first, 0 to 1.
+     */
+    private void turn(ModelPart root, ModelPart p, float[] deg, float[] pos, float level) {
+        above.identity();
+        above(root, p, above);
+        part.set(above).rotateZYX(p.zRot, p.yRot, p.xRot).getEulerAnglesZYX(vec);
+        float keep = 1 - level;
+        part.rotationZYX(vec.z * keep + deg[2] * DEG, vec.y * keep - deg[1] * DEG, vec.x * keep - deg[0] * DEG);
+        above.transpose();
+        above.mul(part, part);
+        part.getEulerAnglesZYX(vec);
+        p.xRot = vec.x;
+        p.yRot = vec.y;
+        p.zRot = vec.z;
+        above.transform(vec.set(-pos[0], -pos[1], pos[2]));
+        p.x += vec.x;
+        p.y += vec.y;
+        p.z += vec.z;
+    }
+
+    /** The combined turn of everything above {@code target}, from {@code at} down. */
+    private static boolean above(ModelPart at, ModelPart target, Matrix3f out) {
+        for (ModelPart c : ((ModelPartAccessor) (Object) at).mobreactions$children().values()) {
+            if (c == target) return true;
+            Matrix3f m = new Matrix3f(out).rotateZYX(c.zRot, c.yRot, c.xRot);
+            if (above(c, target, m)) {
+                out.set(m);
+                return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * Four legs on top of vanilla's walk. Under a model pack each turns about its real hip, the top of its boxes (Fresh
+     * Animations pivots a cow's legs at the hoof); {@code calmed}: the pack's own walk is eased away already.
+     */
+    private void turnLegs(ModelPart root, boolean calmed) {
+        Map<String, ModelPart> kids = ((ModelPartAccessor) (Object) root).mobreactions$children();
+        ModelPart[] legs = emf ? Neutral.legs(root) : new ModelPart[] {kids.get("right_hind_leg"), kids.get("left_hind_leg"), kids.get("right_front_leg"), kids.get("left_front_leg")};
+        float[][] keys = {legHR, legHL, legFR, legFL};
+        float[] lengths = {legLength[HR], legLength[HL], legLength[FR], legLength[FL]};
         for (int i = 0; i < 4; i++) {
             ModelPart leg = legs[i];
             if (leg == null) continue;
-            if (calmPose == null) leg.xRot *= walk;
+            if (!calmed) leg.xRot *= walk;
+            if (!emf) {
+                add(leg, keys[i]);
+                leg.yScale *= lengths[i];
+                continue;
+            }
             joint(leg, jointR);
             inModel(leg, jointR, pinA);
             add(leg, keys[i]);
+            stretch(leg, lengths[i], jointR);
             inModel(leg, jointR, pinB);
             leg.x += pinA.x - pinB.x;
             leg.y += pinA.y - pinB.y;
             leg.z += pinA.z - pinB.z;
         }
-        if (PROBE) probeQuad(kids, legs);
+        if (PROBE && emf) probeQuad(kids, legs);
     }
 
     /**
@@ -396,8 +447,8 @@ public final class Pose {
         }
         // Fresh Animations puts both legs under the right_leg part (right_leg2, left_leg2) and leaves left_leg empty, so the
         // leg keys go to the two lower parts, which hang from the hips
-        ModelPart rightLeg2 = emf ? io.github.profetgit.mobreactions.compat.Emf.part(m.root(), "right_leg2") : null;
-        ModelPart leftLeg2 = emf ? io.github.profetgit.mobreactions.compat.Emf.part(m.root(), "left_leg2") : null;
+        ModelPart rightLeg2 = emf ? Emf.part(m.root(), "right_leg2") : null;
+        ModelPart leftLeg2 = emf ? Emf.part(m.root(), "left_leg2") : null;
         float waistY = GOLEM_WAIST;
         if (rightLeg2 != null && leftLeg2 != null) {
             // these pivot at the foot with the box 16 px above it, so they turn about their hip joints; the torso bends
@@ -405,13 +456,15 @@ public final class Pose {
             joint(rightLeg2, jointR);
             inModel(rightLeg2, jointR, pinA);
             waistY = pinA.y;
-            legAbout(rightLeg2, legR);
-            legAbout(leftLeg2, legL);
+            legAbout(rightLeg2, legR, legLength[R]);
+            legAbout(leftLeg2, legL, legLength[L]);
         } else {
             rightLeg.xRot *= walk;
             leftLeg.xRot *= walk;
             add(rightLeg, legR);
             add(leftLeg, legL);
+            rightLeg.yScale *= legLength[R];
+            leftLeg.yScale *= legLength[L];
         }
         add(head, headRot);
         head.x -= headPos[0];
@@ -419,16 +472,16 @@ public final class Pose {
         head.z += headPos[2];
         // Fresh Animations draws the golem's head and arms as parts of its own under the body (head2, right_arm2,
         // left_arm2), which the vanilla parts' keys don't reach: they get the same turns about their own pivots
-        ModelPart head2 = emf ? io.github.profetgit.mobreactions.compat.Emf.part(m.root(), "head2") : null;
+        ModelPart head2 = emf ? Emf.part(m.root(), "head2") : null;
         if (head2 != null) add(head2, headRot);
-        ModelPart arm2 = emf ? io.github.profetgit.mobreactions.compat.Emf.part(m.root(), "right_arm2") : null;
+        ModelPart arm2 = emf ? Emf.part(m.root(), "right_arm2") : null;
         // its arms carry the pack's own pose (driven from the vanilla arms): they hang like the vanilla ones first
         if (arm2 != null && arms > 0) rest(arm2, 0, 0, arms);
         if (arm2 != null && nonZero(armR)) {
             torso.rotationZYX(armR[2] * DEG, -armR[1] * DEG, -armR[0] * DEG);
             about(arm2, arm2.x, arm2.y, arm2.z);
         }
-        arm2 = emf ? io.github.profetgit.mobreactions.compat.Emf.part(m.root(), "left_arm2") : null;
+        arm2 = emf ? Emf.part(m.root(), "left_arm2") : null;
         if (arm2 != null && arms > 0) rest(arm2, 0, 0, arms);
         if (arm2 != null && nonZero(armL)) {
             torso.rotationZYX(armL[2] * DEG, -armL[1] * DEG, -armL[0] * DEG);
@@ -451,13 +504,24 @@ public final class Pose {
         }
     }
 
-    /** Turns a leg part about its hip joint (the top of its box) by the clip's leg units. */
-    private void legAbout(ModelPart leg, float[] deg) {
-        if (!nonZero(deg)) return;
+    /** Turns a leg part about its hip joint (the top of its box) by the clip's leg units, and sets its length from there. */
+    private void legAbout(ModelPart leg, float[] deg, float length) {
+        if (!nonZero(deg) && length == 1) return;
         joint(leg, jointL);
         inModel(leg, jointL, pinB);
         torso.rotationZYX(deg[2] * DEG, -deg[1] * DEG, -deg[0] * DEG);
         about(leg, pinB.x, pinB.y, pinB.z);
+        stretch(leg, length, jointL);
+        inModel(leg, jointL, pinA);
+        leg.x += pinB.x - pinA.x;
+        leg.y += pinB.y - pinA.y;
+        leg.z += pinB.z - pinA.z;
+    }
+
+    /** Draws a leg shorter or longer; {@code joint}, its hip in its own frame, moves along with the stretch. */
+    private static void stretch(ModelPart leg, float length, Vector3f joint) {
+        leg.yScale *= length;
+        joint.y *= length;
     }
 
     /**
@@ -470,6 +534,12 @@ public final class Pose {
         if (!nonZero(tail)) return;
         Map<String, ModelPart> kids = ((ModelPartAccessor) (Object) m.root()).mobreactions$children();
         ModelPart t1 = kids.get("tail1"), t2 = kids.get("tail2");
+        // Fresh Animations draws its own tail under the body: tail3 on cats (tail4 hangs off it), tail2 on wolves and foxes
+        ModelPart own = emf ? Emf.drawn(m.root(), t1 != null ? t1 : kids.get("tail"), "tail3", "tail2") : null;
+        if (own != null) {
+            turn(m.root(), own, tail, ZERO, 0);
+            return;
+        }
         if (t1 != null) {
             torso.rotationZYX(tail[2] * DEG, -tail[1] * DEG, -tail[0] * DEG);
             float x = t1.x, y = t1.y, z = t1.z;
@@ -496,27 +566,23 @@ public final class Pose {
      */
     void applySpider(Model<?> m) {
         Map<String, ModelPart> kids = ((ModelPartAccessor) (Object) m.root()).mobreactions$children();
-        ModelPart head = kids.get("head"), body1 = kids.get("body1");
+        ModelPart body1 = kids.get("body1");
         applied++;
-        if (head != null) {
-            if (calm > 0) {
-                float keep = 1 - calm;
-                head.xRot *= keep;
-                head.yRot *= keep;
-                head.zRot *= keep;
+        calmPack(m.root());
+        turnHead(m.root(), kids.get("head"));
+        if (nonZero(abdomen)) {
+            ModelPart own = emf ? Emf.drawn(m.root(), body1, "abdomen") : null;
+            if (own != null) turn(m.root(), own, abdomen, ZERO, 0);
+            else if (body1 != null) {
+                Arachnid a = Arachnid.of(m);
+                torso.rotationZYX(abdomen[2] * DEG, -abdomen[1] * DEG, -abdomen[0] * DEG);
+                about(body1, 0, 24 - a.centre(), a.joint());
             }
-            add(head, headRot);
-            head.x -= headPos[0];
-            head.y -= headPos[1];
-            head.z += headPos[2];
-        }
-        if (body1 != null && nonZero(abdomen)) {
-            Arachnid a = Arachnid.of(m);
-            torso.rotationZYX(abdomen[2] * DEG, -abdomen[1] * DEG, -abdomen[0] * DEG);
-            about(body1, 0, 24 - a.centre(), a.joint());
         }
         for (int i = 0; i < 8; i++) {
             ModelPart leg = kids.get(Arachnid.LEGS[i]);
+            ModelPart own = emf ? Emf.drawn(m.root(), leg, Arachnid.FEET[i]) : null;
+            if (own != null) leg = own;
             if (leg == null) continue;
             if (!emf && walk != 1) {
                 net.minecraft.client.model.geom.PartPose rest = leg.getInitialPose();
@@ -584,30 +650,13 @@ public final class Pose {
     void applyCreeper(Model<?> m) {
         Map<String, ModelPart> kids = ((ModelPartAccessor) (Object) m.root()).mobreactions$children();
         ModelPart head = kids.get("head"), body = kids.get("body");
-        ModelPart[] legs = {kids.get("right_hind_leg"), kids.get("left_hind_leg"), kids.get("right_front_leg"), kids.get("left_front_leg")};
-        float[][] keys = {legHR, legHL, legFR, legFL};
         applied++;
-        for (int i = 0; i < 4; i++) {
-            if (legs[i] == null) continue;
-            legs[i].xRot *= walk;
-            add(legs[i], keys[i]);
-        }
-        if (head != null) {
-            if (calm > 0) {
-                float keep = 1 - calm;
-                head.xRot *= keep;
-                head.yRot *= keep;
-                head.zRot *= keep;
-            }
-            add(head, headRot);
-            head.x -= headPos[0];
-            head.y -= headPos[1];
-            head.z += headPos[2];
-        }
+        turnLegs(m.root(), calmPack(m.root()));
+        boolean onBody = turnHead(m.root(), head);
         if (nonZero(torsoRot)) {
             torso.rotationZYX(torsoRot[2] * DEG, -torsoRot[1] * DEG, -torsoRot[0] * DEG);
             if (body != null) about(body, 0, CREEPER_WAIST, 0);
-            if (head != null) about(head, 0, CREEPER_WAIST, 0);
+            if (head != null && !onBody) about(head, 0, CREEPER_WAIST, 0);
         }
     }
 
@@ -631,6 +680,13 @@ public final class Pose {
         applied++;
         Biped b = Biped.of(m);
         if (emf) holdLegs(m.body, m.rightLeg, m.leftLeg);
+        // the hat (an enderman's jaw) hangs off the head since 1.21.2; before that it is a part of its own beside it, which
+        // vanilla places like the head
+        hatBeside = ((ModelPartAccessor) (Object) m.root()).mobreactions$children().get("hat") == m.hat;
+        hatOffset.set(m.hat.x - m.head.x, m.hat.y - m.head.y, m.hat.z - m.head.z);
+        // Fresh Animations empties the head and draws it in the hat part, which it pivots at the neck (an enderman's is
+        // 38 px up, its empty head part at the feet)
+        ModelPart packHead = emf && !drawsHead(m) && Emf.boxes(m.hat) ? m.hat : null;
         if (calm > 0) {
             float keep = 1 - calm;
             m.head.xRot *= keep;
@@ -663,10 +719,17 @@ public final class Pose {
         }
         add(m.rightLeg, legR);
         add(m.leftLeg, legL);
-        add(m.head, headRot);
-        m.head.x -= headPos[0] * b.scale(rig);
-        m.head.y -= headPos[1] * b.scale(rig);
-        m.head.z += headPos[2] * b.scale(rig);
+        stretch(m.rightLeg, legLength[R], jointR);
+        stretch(m.leftLeg, legLength[L], jointL);
+        float s = b.scale(rig);
+        if (packHead != null) {
+            turn(m.root(), packHead, headRot, new float[] {headPos[0] * s, headPos[1] * s, headPos[2] * s}, calm);
+        } else {
+            add(m.head, headRot);
+            m.head.x -= headPos[0] * s;
+            m.head.y -= headPos[1] * s;
+            m.head.z += headPos[2] * s;
+        }
         if (hold) {
             // both hands stay on the block: the pair only swings forward and back, by the arms' mean raise
             float raise = carryRaise();
@@ -679,20 +742,47 @@ public final class Pose {
         // surprised: the head lifts off its jaw, like an angry enderman's (Fresh Animations has a jaw part of its own)
         if (ender && face == 3 && !creepy && !emf) {
             m.head.y -= JAW;
-            m.hat.y += JAW;
+            hatDown(m, JAW);
         }
         if (nonZero(torsoRot)) {
             torso.rotationZYX(torsoRot[2] * DEG, -torsoRot[1] * DEG, -torsoRot[0] * DEG);
             about(m.body, 0, b.hips(), 0);
             about(m.head, 0, b.hips(), 0);
+            if (hatBeside && packHead != null) about(m.hat, 0, b.hips(), 0);
             about(m.rightArm, 0, b.hips(), 0);
             about(m.leftArm, 0, b.hips(), 0);
+        }
+        if (hatBeside && packHead == null) {
+            m.hat.xRot = m.head.xRot;
+            m.hat.yRot = m.head.yRot;
+            m.hat.zRot = m.head.zRot;
+            part.rotationZYX(m.head.zRot, m.head.yRot, m.head.xRot).transform(hatOffset);
+            m.hat.x = m.head.x + hatOffset.x;
+            m.hat.y = m.head.y + hatOffset.y;
+            m.hat.z = m.head.z + hatOffset.z;
         }
         if (emf) {
             pinLeg(m.body, m.rightLeg, hipR, jointR);
             pinLeg(m.body, m.leftLeg, hipL, jointL);
         }
         if (PROBE) probe(m.body, m.rightLeg, m.leftLeg, b);
+    }
+
+    private boolean hatBeside;
+    private final Vector3f hatOffset = new Vector3f();
+
+    /** Moves the hat down the head by px, wherever it hangs. */
+    private void hatDown(HumanoidModel<?> m, float px) {
+        if (hatBeside) hatOffset.y += px;
+        else m.hat.y += px;
+    }
+
+    /** Whether the head part itself (not the hat on it) has a box. */
+    private static boolean drawsHead(HumanoidModel<?> m) {
+        ModelPartAccessor head = (ModelPartAccessor) (Object) m.head;
+        if (!head.mobreactions$cubes().isEmpty()) return true;
+        for (ModelPart c : head.mobreactions$children().values()) if (c != m.hat && Emf.boxes(c)) return true;
+        return false;
     }
 
     /**
@@ -706,13 +796,13 @@ public final class Pose {
         if (!emf) {
             if (creepy) {
                 m.head.y += CREEPY_LIFT;
-                m.hat.y -= CREEPY_LIFT;
+                hatDown(m, -CREEPY_LIFT);
             }
             return;
         }
         for (String id : new String[] {"head2", "jaw"}) {
-            ModelPart p = io.github.profetgit.mobreactions.compat.Emf.part(m.hat, id);
-            if (p == null) p = io.github.profetgit.mobreactions.compat.Emf.part(m.head, id);
+            ModelPart p = Emf.part(m.hat, id);
+            if (p == null) p = Emf.part(m.head, id);
             if (p != null) p.resetPose();
         }
     }
@@ -786,6 +876,8 @@ public final class Pose {
         }
         add(rightLeg, legR);
         add(leftLeg, legL);
+        stretch(rightLeg, legLength[R], jointR);
+        stretch(leftLeg, legLength[L], jointL);
         add(head, headRot);
         head.x -= headPos[0] * b.scale(rig);
         head.y -= headPos[1] * b.scale(rig);

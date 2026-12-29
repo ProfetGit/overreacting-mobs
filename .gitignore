@@ -23,10 +23,14 @@ dev/icon/contact*.png
 dev/icon/bg_options.png
 # release art: Modrinth icon, banner (docs/banner.gif is the committed copy)
 dev/icon/out/
-# Blockbench authoring renders and projects (they embed the Mojang-derived textures); only the clip references ship
+# Previews and old Blockbench projects (they embed the Mojang-derived textures) stay out; clips, the clip lab and the test references ship
 dev/anim/*.bbmodel
 dev/anim/*/*
 !dev/anim/*/reference/
+!dev/anim/clips/*.js
+!dev/anim/lab/*.js
+!dev/anim/lab/rigs.json
+!dev/anim/lab/README.md
 dev/demo/world*/
 # local snapshots and session notes
 .work/
@@ -34,3 +38,6 @@ dev/*-session.md
 release-art/
 dev/icon/frames60/
 dev/icon/banner_frames60/
+forge-*/build/
+forge-*/run/
+forge-*/.gradle/

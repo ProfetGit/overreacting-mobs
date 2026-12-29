@@ -8,6 +8,7 @@
     "AdultFelineModelMixin",
     "BabyFelineModelMixin",
     "CarriedBlockLayerMixin",
+    "CreeperMixin",
     "CreeperModelMixin",
     "EndermanModelMixin",
     "EntityModelSetMixin",

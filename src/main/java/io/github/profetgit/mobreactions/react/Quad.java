@@ -29,6 +29,12 @@ record Quad(float belly, float halfWidth, float zc) {
         // under a model pack the rest pose doesn't show the pack's parts: measure what it draws instead
         Quad drawn = Neutral.quad(model.root());
         if (drawn != null) return drawn;
+        ModelPart trunk = ((ModelPartAccessor) (Object) model.root()).mobreactions$children().get("body");
+        if (trunk != null && ((ModelPartAccessor) (Object) trunk).mobreactions$cubes().isEmpty()) {
+            // a pack's animal that never stood calm yet: as it is drawn now
+            drawn = Neutral.measure(model.root());
+            return drawn != null ? drawn : COW;
+        }
         return CACHE.computeIfAbsent(model, Quad::measure);
     }
 

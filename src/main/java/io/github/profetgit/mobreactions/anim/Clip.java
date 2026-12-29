@@ -9,24 +9,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * One keyframed animation exported from Blockbench (dev/anim/hits.js, ZH.exportClips). Values stay in Blockbench
- * units (degrees, px, scale factors); times are game ticks. Sampling reproduces Blockbench's own interpolation
- * (BoneAnimator.interpolate): exact-key match, step, linear only when both ends are linear, otherwise uniform
- * Catmull-Rom through the neighbouring keys (THREE.SplineCurve with clamped ends).
+ * One animation, baked by the clip lab (dev/anim/lab): every channel is a row of evenly spaced samples, {@code rate} per
+ * game tick, in degrees, px and scale factors. Sampling runs a monotone cubic through them, so motion stays smooth between
+ * the samples and never overshoots a pose that is held (engine.js reader() is the same curve; ClipTest compares the two).
  */
 public final class Clip {
     public enum Channel { ROT, POS, SCALE }
 
-    enum Interp { LINEAR, CATMULLROM, STEP }
-
-    record Key(float t, float x, float y, float z, Interp interp) {
-        float v(int axis) {
-            return axis == 0 ? x : axis == 1 ? y : z;
-        }
-    }
-
-    /** Blockbench treats keys closer than 1/1200 s (1/60 tick) as "at" the query time. */
-    private static final float EPS = 1f / 60f;
+    private static final float[][] NO_EVENTS = {};
 
     public final String name;
     public final float length;
@@ -35,113 +25,88 @@ public final class Clip {
     public final float[] lie;
     /** Death clips: the tick the body is down (lying or in its heap) and its height then in blocks; -1 when not given. */
     public final float down, rest;
-    private final Map<String, Key[][]> bones = new HashMap<>();
+    private final float rate;
+    private final Map<String, float[][]> bones = new HashMap<>();
+    private final float[] walk;
+    private final Map<String, float[][]> events = new HashMap<>();
 
-    private Clip(String name, float length, float land, float[] lie, float down, float rest) {
-        this.name = name;
-        this.length = length;
-        this.land = land;
-        this.lie = lie;
-        this.down = down;
-        this.rest = rest;
+    private Clip(JsonObject o) {
+        name = o.get("name").getAsString();
+        length = o.get("length").getAsFloat();
+        land = num(o, "land");
+        lie = o.has("lie") ? floats(o.getAsJsonArray("lie")) : null;
+        down = num(o, "down");
+        rest = num(o, "rest");
+        rate = o.get("rate").getAsFloat();
+        for (Map.Entry<String, JsonElement> b : o.getAsJsonObject("bones").entrySet()) {
+            JsonObject c = b.getValue().getAsJsonObject();
+            bones.put(b.getKey(), new float[][] {row(c, "rot"), row(c, "pos"), row(c, "scale")});
+        }
+        walk = row(o, "walk");
+        for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("events").entrySet()) {
+            JsonArray a = e.getValue().getAsJsonArray();
+            float[][] keys = new float[a.size()][];
+            for (int i = 0; i < keys.length; i++) keys[i] = floats(a.get(i).getAsJsonArray());
+            events.put(e.getKey(), keys);
+        }
     }
 
     public static Clip parse(Reader reader) {
-        JsonObject o = JsonParser.parseReader(reader).getAsJsonObject();
-        JsonArray lie = o.has("lie") && o.get("lie").isJsonArray() ? o.getAsJsonArray("lie") : null;
-        Clip c = new Clip(o.get("name").getAsString(), o.get("length").getAsFloat(), o.has("land") ? o.get("land").getAsFloat() : -1,
-            lie == null ? null : new float[] {lie.get(0).getAsFloat(), lie.get(1).getAsFloat()}, num(o, "down"), num(o, "rest"));
-        for (Map.Entry<String, JsonElement> b : o.getAsJsonObject("bones").entrySet()) {
-            JsonObject chans = b.getValue().getAsJsonObject();
-            Key[][] arr = new Key[Channel.values().length][];
-            arr[Channel.ROT.ordinal()] = keys(chans.getAsJsonArray("rot"));
-            arr[Channel.POS.ordinal()] = keys(chans.getAsJsonArray("pos"));
-            arr[Channel.SCALE.ordinal()] = keys(chans.getAsJsonArray("scale"));
-            c.bones.put(b.getKey(), arr);
-        }
-        return c;
+        return new Clip(JsonParser.parseReader(reader).getAsJsonObject());
     }
 
     private static float num(JsonObject o, String key) {
         return o.has(key) ? o.get(key).getAsFloat() : -1;
     }
 
-    private static Key[] keys(JsonArray a) {
-        if (a == null || a.isEmpty()) return null;
-        Key[] out = new Key[a.size()];
-        for (int i = 0; i < out.length; i++) {
-            JsonObject k = a.get(i).getAsJsonObject();
-            JsonArray v = k.getAsJsonArray("v");
-            Interp in = switch (k.get("i").getAsString()) {
-                case "linear" -> Interp.LINEAR;
-                case "step" -> Interp.STEP;
-                default -> Interp.CATMULLROM;
-            };
-            out[i] = new Key(k.get("t").getAsFloat(), v.get(0).getAsFloat(), v.get(1).getAsFloat(), v.get(2).getAsFloat(), in);
-        }
-        java.util.Arrays.sort(out, (p, q) -> Float.compare(p.t, q.t));
-        return out;
+    private static float[] row(JsonObject o, String key) {
+        return o.has(key) ? floats(o.getAsJsonArray(key)) : null;
     }
 
-    public boolean has(String bone, Channel ch) {
-        Key[][] b = bones.get(bone);
-        return b != null && b[ch.ordinal()] != null;
+    private static float[] floats(JsonArray a) {
+        float[] v = new float[a.size()];
+        for (int i = 0; i < v.length; i++) v[i] = a.get(i).getAsFloat();
+        return v;
     }
 
-    /**
-     * Event keys of a step track (the key's time and its position x), e.g. the iron golem's dust track: a non-zero value
-     * is an event at that tick. Empty when the clip has no such track.
-     */
-    public float[][] events(String bone) {
-        Key[][] b = bones.get(bone);
-        Key[] ks = b == null ? null : b[Channel.POS.ordinal()];
-        if (ks == null) return new float[0][];
-        float[][] out = new float[ks.length][];
-        for (int i = 0; i < ks.length; i++) out[i] = new float[] {ks[i].t, ks[i].x};
-        return out;
+    /** The steps of an event track ({tick, value} each, in order): the iron golem's dust, the face, the crossed arms. */
+    public float[][] events(String track) {
+        return events.getOrDefault(track, NO_EVENTS);
     }
 
-    /** Writes the channel's value at tick {@code t} into {@code out}; channels without keys give 0 (or 1 for scale). */
+    /** The value a step track holds at tick {@code t}; 0 before its first step or without the track. */
+    public float step(String track, float t) {
+        float v = 0;
+        for (float[] k : events(track)) if (t >= k[0]) v = k[1];
+        return v;
+    }
+
+    /** How much of vanilla's own walk shows at tick {@code t}, 0 to 1. */
+    public float walk(float t) {
+        return walk == null ? 1 : Math.clamp(eval(walk, 1, 0, t * rate), 0F, 1F);
+    }
+
+    /** Writes the channel's value at tick {@code t} into {@code out}; channels that don't move give 0 (or 1 for scale). */
     public void sample(String bone, Channel ch, float t, float[] out) {
-        Key[][] b = bones.get(bone);
-        Key[] ks = b == null ? null : b[ch.ordinal()];
-        if (ks == null) {
-            float d = ch == Channel.SCALE ? 1 : 0;
-            out[0] = d;
-            out[1] = d;
-            out[2] = d;
-            return;
-        }
-        for (int axis = 0; axis < 3; axis++) out[axis] = eval(ks, t, axis);
+        float[][] b = bones.get(bone);
+        float[] v = b == null ? null : b[ch.ordinal()];
+        for (int a = 0; a < 3; a++) out[a] = v == null ? ch == Channel.SCALE ? 1 : 0 : eval(v, 3, a, t * rate);
     }
 
-    static float eval(Key[] ks, float t, int axis) {
-        int before = -1, after = -1;
-        for (int i = 0; i < ks.length; i++) {
-            if (ks[i].t < t) {
-                if (before < 0 || ks[i].t > ks[before].t) before = i;
-            } else if (after < 0 || ks[i].t < ks[after].t) {
-                after = i;
-            }
-        }
-        if (before >= 0 && Math.abs(ks[before].t - t) < EPS) return ks[before].v(axis);
-        if (after >= 0 && Math.abs(ks[after].t - t) < EPS) return ks[after].v(axis);
-        if (before >= 0 && ks[before].interp == Interp.STEP) return ks[before].v(axis);
-        if (after < 0) return ks[before].v(axis);
-        if (before < 0) return ks[after].v(axis);
-        Key a = ks[before], b = ks[after];
-        float u = (t - a.t) / (b.t - a.t);
-        if (a.interp == Interp.LINEAR && (b.interp == Interp.LINEAR || b.interp == Interp.STEP)) {
-            return a.v(axis) + (b.v(axis) - a.v(axis)) * u;
-        }
-        float p0 = before > 0 ? ks[before - 1].v(axis) : a.v(axis);
-        float p3 = after + 1 < ks.length ? ks[after + 1].v(axis) : b.v(axis);
-        return catmullRom(u, p0, a.v(axis), b.v(axis), p3);
+    /** Row {@code a} of {@code n} interleaved ones at sample position {@code x}; the ends hold. */
+    private static float eval(float[] v, int n, int a, float x) {
+        int last = v.length / n - 1;
+        if (!(x > 0) || last == 0) return v[a];
+        if (x >= last) return v[last * n + a];
+        int i = (int) x;
+        float u = x - i, p = v[i * n + a], q = v[(i + 1) * n + a], d = q - p;
+        float m0 = tangent(p - v[Math.max(i - 1, 0) * n + a], d), m1 = tangent(d, v[Math.min(i + 2, last) * n + a] - q);
+        float u2 = u * u, u3 = u2 * u;
+        return (2 * u3 - 3 * u2 + 1) * p + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * q + (u3 - u2) * m1;
     }
 
-    /** THREE.js Interpolations.CatmullRom. */
-    static float catmullRom(float t, float p0, float p1, float p2, float p3) {
-        float v0 = (p2 - p0) * 0.5f, v1 = (p3 - p1) * 0.5f, t2 = t * t, t3 = t * t2;
-        return (2 * p1 - 2 * p2 + v0 + v1) * t3 + (-3 * p1 + 3 * p2 - 2 * v0 - v1) * t2 + v0 * t + p1;
+    /** The slope through a sample between two steps: their harmonic mean, level where the motion turns or stops. */
+    private static float tangent(float before, float after) {
+        return before * after > 0 ? 2 * before * after / (before + after) : 0;
     }
 }

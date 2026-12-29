@@ -4,7 +4,7 @@
   "out_prop": "mobreactions.demo",
   "scenes_prop": "mobreactions.demo.scenes",
   "props": {
-    "mobreactions.demo.frames": "false",
+    "mobreactions.demo.frames": "{frames}",
     "mobreactions.demo.mob": "{mob}",
     "mobreactions.demo.baby": "{baby}",
     "mobreactions.demo.cam": "{cam}",
@@ -26,7 +26,8 @@
     "campos": "",
     "clips": "",
     "fx": "",
-    "tickrate": ""
+    "tickrate": "",
+    "frames": false
   },
   "world": "dev/demo/.work/world-{mc}",
   "world_fallback": "dev/demo/.work/world",
@@ -65,10 +66,7 @@
   ],
   "addons": {
     "fa": {
-      "profile": {
-        "26.2": "DH 26.2",
-        "26.3": "Fabric 26.3"
-      },
+      "folder": "dev/demo/.work/fa/{mc}-{loader}",
       "mods": [
         "entity_model_features-*.jar",
         "entity_texture_features-*.jar"
@@ -78,14 +76,15 @@
       ]
     }
   },
+  "select": {"test": ["*/demo/*"]},
   "tiers": {
     "quick": {
       "unit": [
-        ":26.3-fabric:test"
+        ":26.4.1-fabric:test"
       ],
       "jobs": [
         {
-          "mc": "26.3",
+          "mc": "26.4.1",
           "loader": "fabric",
           "scenes": "smoke"
         }
@@ -93,11 +92,11 @@
     },
     "full": {
       "unit": [
-        ":26.3-fabric:test"
+        ":26.4.1-fabric:test"
       ],
       "jobs": [
         {
-          "mc": "26.3",
+          "mc": "26.4.1",
           "loader": "fabric",
           "scenes": "all",
           "vars": {
@@ -116,21 +115,20 @@
           }
         },
         {
-          "mc": "26.3",
+          "mc": "26.4.1",
           "loader": "fabric",
           "scenes": "all",
           "vars": {
-            "mob": "zombie",
+            "mob": [
+              "zombie",
+              "cow",
+              "wolf"
+            ],
             "baby": "1"
           }
         },
         {
-          "mc": "26.2",
-          "loader": "fabric",
-          "scenes": "all"
-        },
-        {
-          "mc": "26.3",
+          "mc": "26.4.1",
           "loader": "fabric",
           "scenes": "all",
           "addons": [
@@ -138,10 +136,7 @@
           ]
         },
         {
-          "mc": [
-            "26.3",
-            "26.2"
-          ],
+          "mc": "26.4.1",
           "loader": [
             "neoforge",
             "forge"
@@ -149,12 +144,7 @@
           "scenes": "smoke"
         },
         {
-          "mc": [
-            "1.21.11",
-            "1.21.8",
-            "1.21.4",
-            "1.21.1"
-          ],
+          "mc": "1.21.1",
           "loader": "fabric",
           "scenes": "all",
           "vars": {
@@ -164,18 +154,44 @@
               "wolf"
             ]
           }
+        },
+        {
+          "mc": "1.21.1",
+          "loader": [
+            "neoforge",
+            "forge"
+          ],
+          "scenes": "smoke"
+        },
+        {
+          "mc": "1.20.1",
+          "loader": "fabric",
+          "scenes": "all",
+          "vars": {
+            "mob": [
+              "zombie",
+              "cow",
+              "wolf"
+            ]
+          }
+        },
+        {
+          "mc": "1.20.1",
+          "loader": "forge",
+          "scenes": "smoke"
         }
       ]
     },
     "release": {
       "unit": [
-        "test"
+        ":26.4.1-fabric:test",
+        ":1.21.1-fabric:test"
       ],
       "jobs": [
         {
           "mc": [
-            "26.3",
-            "26.2"
+            "26.4.1",
+            "1.21.1"
           ],
           "loader": "fabric",
           "scenes": "all",
@@ -196,8 +212,8 @@
         },
         {
           "mc": [
-            "26.3",
-            "26.2"
+            "26.4.1",
+            "1.21.1"
           ],
           "loader": "fabric",
           "scenes": "all",
@@ -212,10 +228,33 @@
           }
         },
         {
-          "mc": [
-            "26.3",
-            "26.2"
-          ],
+          "mc": "26.4.1",
+          "loader": "fabric",
+          "scenes": "smoke",
+          "vars": {
+            "mob": [
+              "skeleton",
+              "husk",
+              "drowned",
+              "piglin",
+              "zombified_piglin",
+              "witch",
+              "pillager",
+              "villager",
+              "wandering_trader",
+              "mooshroom",
+              "pig",
+              "sheep",
+              "goat",
+              "panda",
+              "polar_bear",
+              "cave_spider",
+              "ocelot"
+            ]
+          }
+        },
+        {
+          "mc": "26.4.1",
           "loader": [
             "neoforge",
             "forge"
@@ -233,8 +272,8 @@
         },
         {
           "mc": [
-            "26.3",
-            "26.2"
+            "26.4.1",
+            "1.21.1"
           ],
           "loader": "fabric",
           "scenes": "all",
@@ -257,47 +296,29 @@
           }
         },
         {
-          "mc": [
-            "1.21.11",
-            "1.21.8",
-            "1.21.4",
-            "1.21.1"
+          "mc": "1.21.1",
+          "loader": [
+            "neoforge",
+            "forge"
           ],
+          "scenes": "smoke"
+        },
+        {
+          "mc": "1.20.1",
           "loader": "fabric",
           "scenes": "all",
           "vars": {
             "mob": [
               "zombie",
-              "vindicator",
               "cow",
-              "spider",
-              "creeper",
-              "enderman",
-              "wolf",
-              "fox",
-              "cat",
-              "iron_golem"
+              "wolf"
             ]
           }
         },
         {
-          "mc": [
-            "1.21.11",
-            "1.21.8",
-            "1.21.4",
-            "1.21.1"
-          ],
-          "loader": "fabric",
-          "scenes": "all",
-          "vars": {
-            "mob": [
-              "zombie",
-              "cow",
-              "wolf",
-              "ocelot"
-            ],
-            "baby": "1"
-          }
+          "mc": "1.20.1",
+          "loader": "forge",
+          "scenes": "smoke"
         }
       ]
     }

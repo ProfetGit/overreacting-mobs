@@ -1,5 +1,39 @@
 [
  {
+   "regex": "\\.getDeltaTracker\\(\\)\\.getGameTimeDeltaPartialTick\\(false\\)",
+   "to": ".getFrameTime()",
+   "when": "<1.21"
+ },
+ {
+   "regex": "\\b(Identifier|ResourceLocation)\\.(parse|fromNamespaceAndPath)\\(",
+   "to": "new $1(",
+   "when": "<1.21",
+   "groups": "1"
+ },
+ {
+   "regex": "\\bMath\\.clamp\\(",
+   "to": "net.minecraft.util.Mth.clamp(",
+   "when": "<1.20.5"
+ },
+ {
+   "regex": "cubes\\.getFirst\\(\\)",
+   "to": "cubes.get(0)",
+   "when": "<1.20.5",
+   "files": "^Arachnid\\.java$"
+ },
+ {
+   "regex": "float partial, float scale, CallbackInfo ci",
+   "to": "float partial, CallbackInfo ci",
+   "when": "<1.20.5",
+   "files": "^LivingEntityRendererMixin\\.java$"
+ },
+ {
+   "regex": "float f, int color\\)",
+   "to": "float f, float red, float green, float blue)",
+   "when": "<1.21",
+   "files": "^RenderLayerMixin\\.java$"
+ },
+ {
   "regex": "\\.getDeltaTracker\\(\\)",
   "to": ".getTimer()",
   "when": "<1.21.2"
@@ -332,7 +366,7 @@
  {
   "regex": "net\\.minecraft\\.world\\.entity\\.animal\\.sheep\\.Sheep\\b",
   "to": "net.minecraft.world.entity.animal.Sheep",
-  "when": "=1.21.1",
+  "when": "<=1.21.1",
   "gen": true
  },
  {
@@ -439,5 +473,10 @@
   "to": "minecraft:player.entity_interaction_range",
   "when": "<1.21.2",
   "files": "^Director\\.java$"
+ },
+ {
+  "regex": "net\\.minecraft\\.world\\.entity\\.animal\\.fox\\.Fox\\b",
+  "to": "net.minecraft.world.entity.animal.Fox",
+  "when": "<1.21.11"
  }
 ]

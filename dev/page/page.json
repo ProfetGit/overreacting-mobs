@@ -1,0 +1,39 @@
+{
+  "name": "Overreacting Mobs",
+  "repo": "overreacting-mobs",
+  "promo_page": "overreacting_mobs",
+  "bisect": "Pp2BN",
+  "theme": {
+    "ink": "#2A0F22", "panel": "#B8457A", "panel_hi": "#D9709F", "panel_lo": "#963363",
+    "headline": ["#FFF6C0", "#FFE14D", "#FFE14D", "#FFE14D", "#FFC93A", "#FFC93A", "#FFC93A", "#F09A2A", "#F09A2A", "#F09A2A"]
+  },
+  "tags": {
+    "rows": [["FABRIC", "FORGE", "NEOFORGE"], ["1.20.1", "1.21.1", "26.2", "26.3", "26.4.1"]],
+    "alt": "Fabric, Forge and NeoForge. Minecraft 1.20.1, 1.21.1, 26.2, 26.3 and 26.4.1."
+  },
+  "clips": [
+    {"id": "hero", "take": "media/Showcase/out/mrp_hero/mrp_hero.mp4", "start": 0.9, "end": 5.4, "crop": [1520, 856, 20, 70],
+     "title": "ONE BIG OVERREACTION", "sub": "MOBS REACT TO EVERY HIT",
+     "alt": "One big overreaction: mobs react to every hit."},
+    {"id": "deaths", "take": "media/Showcase/out/mrp_deaths/mrp_deaths.mp4", "start": 0, "end": 6.1, "crop": [1640, 923, 40, 20],
+     "title": "DRAMATIC DEATHS", "sub": "EVERY KIND OF MOB FALLS ITS OWN WAY",
+     "alt": "Dramatic deaths: every kind of mob falls its own way."},
+    {"id": "mobs", "take": "media/Showcase/out/mrp_mobs/mrp_mobs.mp4", "start": 0, "end": 5.45, "crop": [1520, 856, 40, 30],
+     "title": "NOT JUST ZOMBIES", "sub": "COWS, SPIDERS, VINDICATORS AND MORE",
+     "alt": "Not just zombies: cows, spiders, vindicators and more."},
+    {"id": "faces", "take": "media/Showcase/out/mrp_face/mrp_face.mp4", "start": 0.85, "end": 2.7, "crop": [1520, 856, 130, 70],
+     "title": "THEY FEEL IT", "sub": "A GOOD HIT LEAVES THEM DIZZY",
+     "alt": "They feel it: a good hit leaves them dizzy."}
+  ],
+  "strips": {
+    "facts": {"cols": [["CLIENT SIDE", "WORKS ON ANY SERVER"], ["ONLY LOOKS", "DAMAGE STAYS VANILLA"], ["FRESH ANIMATIONS", "WORKS TOGETHER"]],
+              "alt": "Client side: works on any server. Only looks: damage stays vanilla. Works together with Fresh Animations."}
+  },
+  "install": [
+    "**Install:** put the jar in the **mods** folder. Nothing else is needed.",
+    "[All supported mobs and details]({github}/docs/guide.md)"
+  ],
+  "license": "Free on any server. Modpacks: credit Profet and link here. No re-uploading or selling.",
+  "layout": ["tags", "clip:hero", "title:Features", "clip:deaths", "clip:mobs", "clip:faces", "strip:facts", "install",
+             "title:More from Profet", "promo", "title:Support", "support", "title:License", "license", "divider"]
+}

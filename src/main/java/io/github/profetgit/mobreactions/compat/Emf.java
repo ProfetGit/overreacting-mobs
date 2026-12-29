@@ -121,6 +121,28 @@ public final class Emf {
         return null;
     }
 
+    /**
+     * The part a pack draws instead of one of the game's: the first of these ids that has a box, when the game's part has
+     * none (Fresh Animations empties the game's heads, tails and spider legs and draws its own under the body). Null when
+     * the game's part is the one that shows.
+     */
+    public static ModelPart drawn(ModelPart root, ModelPart own, String... ids) {
+        if (own != null && boxes(own)) return null;
+        for (String id : ids) {
+            ModelPart p = part(root, id);
+            if (p != null && p != own && boxes(p)) return p;
+        }
+        return null;
+    }
+
+    /** Whether this part or one under it has a box. */
+    public static boolean boxes(ModelPart p) {
+        ModelPartAccessor a = (ModelPartAccessor) (Object) p;
+        if (!a.mobreactions$cubes().isEmpty()) return true;
+        for (ModelPart c : a.mobreactions$children().values()) if (boxes(c)) return true;
+        return false;
+    }
+
     /** EMF files a pack's own part under "EMF_" + its id, with a "#" added for each earlier part of the same id. */
     private static String packName(String key) {
         int end = key.length();

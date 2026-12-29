@@ -19,6 +19,8 @@ record Arachnid(float centre, float zc, float joint, float scale) {
     /** Front to hind, right then left: the clips' leg_r1..leg_r4, leg_l1..leg_l4. */
     static final String[] LEGS = {"right_front_leg", "right_middle_front_leg", "right_middle_hind_leg", "right_hind_leg", "left_front_leg",
         "left_middle_front_leg", "left_middle_hind_leg", "left_hind_leg"};
+    /** The same legs in Fresh Animations' rig, each hung from its foot. */
+    static final String[] FEET = {"foot_rff", "foot_rmf", "foot_rmb", "foot_rbb", "foot_lff", "foot_lmf", "foot_lmb", "foot_lbb"};
     private static final Map<Model<?>, Arachnid> CACHE = new WeakHashMap<>();
 
     static Arachnid of(Model<?> model) {
