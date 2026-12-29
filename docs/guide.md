@@ -20,8 +20,8 @@ Some of these only exist in newer Minecraft versions. Other mobs keep their vani
 ## Versions
 | Minecraft | Loaders | Mod version |
 |---|---|---|
-| 26.4.1, 1.21.1, 1.20.1 | Fabric, NeoForge, Forge | newest |
-| 26.2, 26.3 | Fabric, NeoForge, Forge | 0.10.8, with the older animations |
+| 26.4.1, 26.3, 1.21.1, 1.20.1 | Fabric, NeoForge, Forge | newest |
+| 26.2 | Fabric, NeoForge, Forge | 0.10.8, with the older animations |
 
 ## Good to know
 - Client-side only. It works on any server, including vanilla servers and Realms. Only players who have the mod see the animations.

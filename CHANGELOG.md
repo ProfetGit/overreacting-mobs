@@ -4,6 +4,7 @@
 
 ### Added
 - **Minecraft 26.4.1, 1.21.1 and 1.20.1** on Fabric, NeoForge and Forge.
+- The new animations are on Minecraft 26.3 too, on the same three loaders.
 
 ### Changed
 - **Every animation is new.** All 76 hits and deaths were redone from scratch. Mobs brace, fly, land and shake it off with real weight, and arms, legs and heads follow a beat behind the body.
